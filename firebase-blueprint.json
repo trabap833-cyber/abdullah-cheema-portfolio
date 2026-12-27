@@ -1,0 +1,109 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A portfolio project item showcased on the website and editable from the admin dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shortDescription": { "type": "string", "minLength": 1, "maxLength": 360 },
+        "overview": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "In Development", "Active Build", "Prototype", "Planning"]
+        },
+        "technologies": { "type": "array", "description": "Verified technologies only (max 12 items)" },
+        "features": { "type": "array", "description": "Key features (max 12 items)" },
+        "developmentDetails": { "type": "string", "maxLength": 2500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
+        "visualKey": { "type": "string", "maxLength": 64 },
+        "gallery": { "type": "array", "description": "Screenshot URLs (max 8 items)" },
+        "liveUrl": { "type": "string", "maxLength": 500 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "title", "category", "shortDescription", "overview", "status", "order"]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "A service offering displayed in the Services section.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "iconKey": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "iconKey", "order"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Public profile, skills, social links, and contact details managed by the owner.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "availabilityText": { "type": "string", "maxLength": 160 },
+        "available": { "type": "boolean" },
+        "bio": { "type": "string", "maxLength": 3000 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "whatsappUrl": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Private inquiry submitted through the portfolio contact form (admin read-only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "message", "read", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Document whose ID matches an authorized administrator UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Public portfolio projects; write access strictly limited to verified admins."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/Service" },
+      "description": "Public service offerings; write access strictly limited to verified admins."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public profile and contact configuration documents (profile, contact)."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Visitor contact form inquiries; create-only by public, read/update/delete strictly by verified admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Authorized admin UID registry managed solely via Firebase Console."
+    }
+  }
+}

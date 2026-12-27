@@ -1,0 +1,225 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Global Security Primitives
+    // -----------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Owner email must match WITH email_verified == true, OR UID must exist in /admins
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'trabap833@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (
+        url == '' ||
+        url.matches('^https://.*') ||
+        url.matches('^http://.*') ||
+        url.matches('^/src/assets/.*')
+      );
+    }
+
+    function isBoundedStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Validation Blueprints
+    // -----------------------------------------------------------------------
+    function isValidProject(data) {
+      return data.keys().hasAll(['id', 'slug', 'title', 'category', 'shortDescription', 'overview', 'status', 'order']) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'title', 'category', 'shortDescription', 'overview',
+          'status', 'technologies', 'features', 'developmentDetails',
+          'thumbnailUrl', 'visualKey', 'gallery', 'liveUrl', 'order',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 128 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.shortDescription is string && data.shortDescription.size() >= 1 && data.shortDescription.size() <= 360 &&
+        data.overview is string && data.overview.size() >= 1 && data.overview.size() <= 4000 &&
+        data.status in ['Completed', 'In Development', 'Active Build', 'Prototype', 'Planning'] &&
+        data.order is number && data.order >= 0 && data.order <= 10000 &&
+        isBoundedStringList(data, 'technologies', 12) &&
+        isBoundedStringList(data, 'features', 12) &&
+        isBoundedStringList(data, 'gallery', 8) &&
+        isOptionalString(data, 'developmentDetails', 2500) &&
+        isOptionalString(data, 'visualKey', 64) &&
+        (!('thumbnailUrl' in data) || isSafeUrl(data.thumbnailUrl, 1000)) &&
+        (!('liveUrl' in data) || isSafeUrl(data.liveUrl, 500));
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'iconKey', 'order']) &&
+        data.keys().hasOnly(['id', 'title', 'description', 'iconKey', 'order', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 600 &&
+        data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+        data.order is number && data.order >= 0 && data.order <= 1000;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().size() <= 20 &&
+        isOptionalString(data, 'name', 120) &&
+        isOptionalString(data, 'title', 160) &&
+        isOptionalString(data, 'tagline', 240) &&
+        isOptionalString(data, 'availabilityText', 160) &&
+        (!('available' in data) || data.available is bool) &&
+        isOptionalString(data, 'bio', 3000) &&
+        (!('photoUrl' in data) || isSafeUrl(data.photoUrl, 1000)) &&
+        isBoundedStringList(data, 'specializations', 16) &&
+        isBoundedStringList(data, 'skills', 24) &&
+        (!('socialLinks' in data) || data.socialLinks is map) &&
+        isOptionalString(data, 'whatsappNumber', 32) &&
+        (!('whatsappUrl' in data) || isSafeUrl(data.whatsappUrl, 200)) &&
+        isOptionalString(data, 'email', 160);
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'message', 'read', 'createdAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 2000 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection Rules
+    // -----------------------------------------------------------------------
+    match /projects/{projectId} {
+      // Public portfolio showcase
+      allow get: if isValidId(projectId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().id == projectId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'title', 'category', 'shortDescription', 'overview',
+          'status', 'technologies', 'features', 'developmentDetails',
+          'thumbnailUrl', 'visualKey', 'gallery', 'liveUrl', 'order', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+        isValidId(serviceId) &&
+        isValidService(incoming()) &&
+        incoming().id == serviceId &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(serviceId) &&
+        isValidService(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'iconKey', 'order', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if settingId in ['profile', 'contact'];
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        settingId in ['profile', 'contact'] &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        settingId in ['profile', 'contact'] &&
+        isValidSiteSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // PII isolated: public can create inquiries; only verified admins can read or manage
+    match /contactMessages/{messageId} {
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time;
+
+      allow get: if isAdmin() && isValidId(messageId);
+      allow list: if isAdmin();
+
+      allow update: if isAdmin() &&
+        isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().name == existing().name &&
+        incoming().email == existing().email &&
+        incoming().message == existing().message &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // Admin UID registry: self-read only, managed solely in Firebase Console
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
