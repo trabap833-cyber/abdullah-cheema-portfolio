@@ -26,7 +26,7 @@ export function AboutPage({
     if (!file) return;
     setUploadError('');
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 720, 0.86);
+      const dataUrl = await compressImageFileToDataUrl(file, 640, 0.82, 140000);
       onLocalPhotoChange(dataUrl);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Unable to load image.');
@@ -98,7 +98,7 @@ export function AboutPage({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/*"
                   className="hidden"
                   onChange={handleFileChange}
                   aria-label="Upload profile photo"

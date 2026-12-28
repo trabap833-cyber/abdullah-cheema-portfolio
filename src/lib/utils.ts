@@ -19,7 +19,10 @@ export function sanitizeSafeUrl(
 ): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '';
-  if (trimmed.length > maxLength && !(allowDataImage && trimmed.startsWith('data:image/'))) {
+  if (allowDataImage && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)) {
+    return trimmed.length <= maxLength ? trimmed : '';
+  }
+  if (trimmed.length > maxLength) {
     return trimmed.slice(0, maxLength);
   }
   if (
@@ -29,19 +32,18 @@ export function sanitizeSafeUrl(
   ) {
     return trimmed;
   }
-  if (allowDataImage && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)) {
-    return trimmed;
-  }
   return '';
 }
 
 /**
- * Resizes an uploaded image file cleanly in the browser to avoid huge payloads.
+ * Resizes and adaptively compresses an uploaded gallery image in the browser
+ * so it stays crisp and comfortably fits inside Firestore document limits.
  */
 export function compressImageFileToDataUrl(
   file: File,
-  maxDimension = 960,
-  quality = 0.84
+  maxDimension = 860,
+  quality = 0.82,
+  maxDataUrlLength = 150000
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
@@ -54,19 +56,54 @@ export function compressImageFileToDataUrl(
       const img = new Image();
       img.onerror = () => reject(new Error('Could not decode the selected image.'));
       img.onload = () => {
-        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser canvas context unavailable.'));
-          return;
+        const renderAt = (maxDim: number, mime: string, q: number): string => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            throw new Error('Browser canvas context unavailable.');
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          return canvas.toDataURL(mime, q);
+        };
+
+        try {
+          // Prefer WebP; fall back to JPEG if the browser doesn't encode WebP
+          const probe = renderAt(Math.min(maxDimension, 16), 'image/webp', 0.8);
+          const mime = probe.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+
+          const steps = [
+            { dim: maxDimension, q: quality },
+            { dim: Math.min(maxDimension, 780), q: 0.72 },
+            { dim: Math.min(maxDimension, 640), q: 0.64 },
+            { dim: Math.min(maxDimension, 520), q: 0.56 },
+            { dim: Math.min(maxDimension, 420), q: 0.5 },
+          ];
+
+          let result = '';
+          for (const step of steps) {
+            result = renderAt(step.dim, mime, step.q);
+            if (result.length <= maxDataUrlLength) {
+              resolve(result);
+              return;
+            }
+          }
+          if (result.length <= maxDataUrlLength) {
+            resolve(result);
+          } else {
+            reject(
+              new Error(
+                'This image is too detailed to save directly. Please choose a simpler or smaller photo.'
+              )
+            );
+          }
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error('Could not process image.'));
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/webp', quality));
       };
       img.src = String(reader.result);
     };

@@ -135,6 +135,17 @@ export function ProjectsPage({ projects, onNavigate }: ProjectsPageProps) {
                           <span className="font-medium text-[#6d28d9] dark:text-[#a78bfa]">
                             {project.status}
                           </span>
+                          {(() => {
+                            const totalPhotos = Array.from(
+                              new Set([project.thumbnailUrl, ...project.gallery].filter(Boolean))
+                            ).length;
+                            return totalPhotos > 1 ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="tabular-nums">{totalPhotos} photos</span>
+                              </>
+                            ) : null;
+                          })()}
                         </div>
 
                         <h2 className="font-display text-xl font-semibold text-slate-950 dark:text-white leading-snug">

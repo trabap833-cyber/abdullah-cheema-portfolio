@@ -344,11 +344,14 @@ export function AdminDashboard({
         .filter(Boolean),
     });
 
-    // Firestore rejects data:image/ URLs per firestore.rules (keep doc compact!)
-    if (isCloudAdmin && prepared.thumbnailUrl.startsWith('data:image/')) {
+    // Guard against huge embedded data URIs exceeding Firestore limits
+    if (
+      prepared.thumbnailUrl.startsWith('data:image/') &&
+      prepared.thumbnailUrl.length > 200000
+    ) {
       showNotice(
         'err',
-        'For Firestore storage safety, please provide a hosted HTTPS image URL for the thumbnail instead of an embedded file.'
+        'Thumbnail image is too large. Please pick a smaller photo from your gallery.'
       );
       return;
     }
@@ -375,7 +378,18 @@ export function AdminDashboard({
       }
       setEditingProject(null);
     } catch (err) {
-      showNotice('err', err instanceof Error ? err.message : 'Failed to save project.');
+      const msg = err instanceof Error ? err.message : 'Failed to save project.';
+      const hasEmbeddedImage =
+        prepared.thumbnailUrl.startsWith('data:image/') ||
+        prepared.gallery.some((g) => g.startsWith('data:image/'));
+      if (hasEmbeddedImage && msg.toLowerCase().includes('permission')) {
+        showNotice(
+          'err',
+          'Publish the updated firestore.rules in Firebase Console once to allow direct gallery photo uploads.'
+        );
+      } else {
+        showNotice('err', msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -412,8 +426,9 @@ export function AdminDashboard({
     const file = e.target.files?.[0];
     if (!file || !editingProject) return;
     try {
-      const url = await compressImageFileToDataUrl(file, 960, 0.82);
+      const url = await compressImageFileToDataUrl(file, 860, 0.82, 150000);
       setEditingProject({ ...editingProject, thumbnailUrl: url });
+      showNotice('ok', 'Photo loaded from gallery. Click "Save Project" to publish.');
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : 'Could not load image.');
     } finally {
@@ -422,14 +437,26 @@ export function AdminDashboard({
   };
 
   const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !editingProject) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0 || !editingProject) return;
+    const remainingSlots = Math.max(0, 8 - editingProject.gallery.length);
+    if (remainingSlots === 0) {
+      showNotice('err', 'Gallery already has the maximum of 8 screenshots.');
+      e.target.value = '';
+      return;
+    }
     try {
-      const url = await compressImageFileToDataUrl(file, 960, 0.82);
-      setEditingProject({
-        ...editingProject,
-        gallery: [...editingProject.gallery, url].slice(0, 8),
-      });
+      const picked = files.slice(0, remainingSlots);
+      const urls = await Promise.all(
+        picked.map((file) => compressImageFileToDataUrl(file, 780, 0.78, 90000))
+      );
+      setEditingProject((prev) =>
+        prev ? { ...prev, gallery: [...prev.gallery, ...urls].slice(0, 8) } : prev
+      );
+      showNotice(
+        'ok',
+        `${urls.length} photo${urls.length === 1 ? '' : 's'} added from gallery. Click "Save Project" to publish.`
+      );
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : 'Could not load image.');
     } finally {
@@ -508,7 +535,15 @@ export function AdminDashboard({
       onDataChange(nextData, isCloudAdmin ? 'firebase' : 'local-preview');
       showNotice('ok', 'Profile settings updated.');
     } catch (err) {
-      showNotice('err', err instanceof Error ? err.message : 'Failed to save profile.');
+      const msg = err instanceof Error ? err.message : 'Failed to save profile.';
+      if (cleanProfile.photoUrl.startsWith('data:image/') && msg.toLowerCase().includes('permission')) {
+        showNotice(
+          'err',
+          'Publish the updated firestore.rules in Firebase Console once to allow direct gallery photo uploads.'
+        );
+      } else {
+        showNotice('err', msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -1161,48 +1196,79 @@ export function AdminDashboard({
                   />
                 </label>
 
-                {/* Thumbnail URL / Upload */}
+                {/* Thumbnail Gallery Upload (primary) + Optional URL */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-200 dark:border-white/10">
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                      Thumbnail Screenshot URL or Upload
+                      Project Cover Photo
                     </span>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={editingProject.thumbnailUrl}
-                        onChange={(e) =>
-                          setEditingProject({
-                            ...editingProject,
-                            thumbnailUrl: e.target.value,
-                          })
-                        }
-                        placeholder="https://... or upload locally"
-                        className="flex-1 px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
-                      />
-                      <input
-                        ref={thumbFileRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleThumbUpload}
-                      />
-                      {!isCloudAdmin && (
+
+                    <div className="flex items-center gap-4">
+                      <div className="w-24 h-16 rounded-xl overflow-hidden bg-slate-900/80 border border-slate-200 dark:border-white/12 shrink-0 flex items-center justify-center">
+                        {editingProject.thumbnailUrl ? (
+                          <img
+                            src={editingProject.thumbnailUrl}
+                            alt="Thumbnail preview"
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <ImagePlus className="w-5 h-5 text-slate-400" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={thumbFileRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleThumbUpload}
+                        />
                         <button
                           type="button"
                           onClick={() => thumbFileRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-white/10 text-slate-900 dark:text-white cursor-pointer whitespace-nowrap"
+                          className="btn-electric inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
                         >
-                          <Upload className="w-3.5 h-3.5" />
-                          Upload
+                          <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                          {editingProject.thumbnailUrl ? 'Change Photo' : 'Choose from Gallery'}
                         </button>
-                      )}
+                        {editingProject.thumbnailUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProject({ ...editingProject, thumbnailUrl: '' })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Remove
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    <input
+                      type="text"
+                      value={
+                        editingProject.thumbnailUrl.startsWith('data:image/')
+                          ? ''
+                          : editingProject.thumbnailUrl
+                      }
+                      onChange={(e) =>
+                        setEditingProject({
+                          ...editingProject,
+                          thumbnailUrl: e.target.value,
+                        })
+                      }
+                      placeholder="Or paste image URL (optional)"
+                      className="w-full px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
+                    />
                   </div>
 
                   <label className="block space-y-2">
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Fallback Artwork Style (when no image URL is set)
+                      Fallback Artwork Style (when no photo is chosen)
                     </span>
                     <select
                       value={editingProject.visualKey}
@@ -1212,7 +1278,7 @@ export function AdminDashboard({
                           visualKey: e.target.value as ProjectVisualKey,
                         })
                       }
-                      className="w-full px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
+                      className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
                     >
                       {VISUAL_KEY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1225,15 +1291,35 @@ export function AdminDashboard({
 
                 {/* Gallery Screenshots */}
                 <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-white/10">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                    Gallery Screenshots (max 8)
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                      Gallery Screenshots ({editingProject.gallery.length}/8)
+                    </span>
+                    <input
+                      ref={galleryFileRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={handleGalleryUpload}
+                    />
+                    <button
+                      type="button"
+                      disabled={editingProject.gallery.length >= 8}
+                      onClick={() => galleryFileRef.current?.click()}
+                      className="btn-electric inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      Add Photos from Gallery
+                    </button>
+                  </div>
+
                   <div className="flex flex-wrap gap-2">
                     <input
                       type="text"
                       value={galleryUrlInput}
                       onChange={(e) => setGalleryUrlInput(e.target.value)}
-                      placeholder="Paste HTTPS screenshot URL..."
+                      placeholder="Or paste HTTPS screenshot URL (optional)"
                       className="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
                     />
                     <button
@@ -1252,25 +1338,6 @@ export function AdminDashboard({
                       <Plus className="w-3.5 h-3.5" />
                       Add URL
                     </button>
-                    {!isCloudAdmin && (
-                      <>
-                        <input
-                          ref={galleryFileRef}
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={handleGalleryUpload}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => galleryFileRef.current?.click()}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-white/10 text-slate-900 dark:text-white cursor-pointer"
-                        >
-                          <ImagePlus className="w-3.5 h-3.5" />
-                          Upload
-                        </button>
-                      </>
-                    )}
                   </div>
                   {editingProject.gallery.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
@@ -1565,50 +1632,84 @@ export function AdminDashboard({
               />
             </label>
 
-            <div className="space-y-1.5">
+            <div className="space-y-3">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                Profile Photo URL
+                Profile Photo
               </span>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={profileDraft.photoUrl}
-                  onChange={(e) =>
-                    setProfileDraft({ ...profileDraft, photoUrl: e.target.value })
-                  }
-                  placeholder="https://..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl text-sm bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
-                />
-                {!isCloudAdmin && (
-                  <>
-                    <input
-                      ref={profilePhotoRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        try {
-                          const url = await compressImageFileToDataUrl(file, 720, 0.85);
-                          setProfileDraft({ ...profileDraft, photoUrl: url });
-                        } catch {
-                          showNotice('err', 'Could not read image.');
-                        } finally {
-                          e.target.value = '';
-                        }
-                      }}
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="w-20 h-20 rounded-2xl overflow-hidden bg-slate-900/80 border border-slate-200 dark:border-white/12 shrink-0 flex items-center justify-center">
+                  {profileDraft.photoUrl ? (
+                    <img
+                      src={profileDraft.photoUrl}
+                      alt="Profile preview"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
                     />
+                  ) : (
+                    <span className="font-display text-xl font-bold text-white">AC</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={profilePhotoRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const url = await compressImageFileToDataUrl(file, 640, 0.82, 140000);
+                        setProfileDraft({ ...profileDraft, photoUrl: url });
+                        showNotice(
+                          'ok',
+                          'Photo loaded from gallery. Click "Save Profile Settings" to publish.'
+                        );
+                      } catch (err) {
+                        showNotice(
+                          'err',
+                          err instanceof Error ? err.message : 'Could not read image.'
+                        );
+                      } finally {
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => profilePhotoRef.current?.click()}
+                    className="btn-electric inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                  >
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    {profileDraft.photoUrl ? 'Change Photo' : 'Choose from Gallery'}
+                  </button>
+                  {profileDraft.photoUrl && (
                     <button
                       type="button"
-                      onClick={() => profilePhotoRef.current?.click()}
-                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-white/10 text-slate-900 dark:text-white cursor-pointer"
+                      onClick={() => setProfileDraft({ ...profileDraft, photoUrl: '' })}
+                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                     >
-                      Upload
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Remove
                     </button>
-                  </>
-                )}
+                  )}
+                </div>
               </div>
+
+              <input
+                type="text"
+                value={
+                  profileDraft.photoUrl.startsWith('data:image/')
+                    ? ''
+                    : profileDraft.photoUrl
+                }
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, photoUrl: e.target.value })
+                }
+                placeholder="Or paste photo URL (optional)"
+                className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-white dark:bg-[#080b16] text-slate-950 dark:text-white border border-slate-200 dark:border-white/12"
+              />
             </div>
 
             <label className="block space-y-1.5">

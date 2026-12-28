@@ -51,6 +51,14 @@ service cloud.firestore {
       );
     }
 
+    function isSafeImageUrl(url, maxLen) {
+      return isSafeUrl(url, maxLen) || (
+        url is string &&
+        url.size() <= maxLen &&
+        url.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,.*')
+      );
+    }
+
     function isBoundedStringList(data, field, maxItems) {
       return !(field in data) || (
         data[field] is list &&
@@ -83,7 +91,7 @@ service cloud.firestore {
         isBoundedStringList(data, 'gallery', 8) &&
         isOptionalString(data, 'developmentDetails', 2500) &&
         isOptionalString(data, 'visualKey', 64) &&
-        (!('thumbnailUrl' in data) || isSafeUrl(data.thumbnailUrl, 1000)) &&
+        (!('thumbnailUrl' in data) || isSafeImageUrl(data.thumbnailUrl, 200000)) &&
         (!('liveUrl' in data) || isSafeUrl(data.liveUrl, 500));
     }
 
@@ -105,7 +113,7 @@ service cloud.firestore {
         isOptionalString(data, 'availabilityText', 160) &&
         (!('available' in data) || data.available is bool) &&
         isOptionalString(data, 'bio', 3000) &&
-        (!('photoUrl' in data) || isSafeUrl(data.photoUrl, 1000)) &&
+        (!('photoUrl' in data) || isSafeImageUrl(data.photoUrl, 200000)) &&
         isBoundedStringList(data, 'specializations', 16) &&
         isBoundedStringList(data, 'skills', 24) &&
         (!('socialLinks' in data) || data.socialLinks is map) &&

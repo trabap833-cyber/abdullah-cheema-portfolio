@@ -5,7 +5,13 @@ import {
   loadLocalHeroPhoto,
   loadPortfolioData,
   saveLocalHeroPhoto,
+  saveProfileInFirestore,
 } from './lib/portfolioService';
+import {
+  auth,
+  isAuthorizedAdminUser,
+  isFirebaseConfigured,
+} from './lib/firebase';
 import { PortfolioData } from './types/portfolio';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -93,9 +99,20 @@ export default function App() {
     }
   };
 
-  const handleLocalPhotoChange = (dataUrl: string) => {
+  const handleLocalPhotoChange = async (dataUrl: string) => {
     setLocalPhoto(dataUrl);
     saveLocalHeroPhoto(dataUrl);
+    if (isFirebaseConfigured && isAuthorizedAdminUser(auth?.currentUser ?? null)) {
+      try {
+        const nextProfile = { ...data.profile, photoUrl: dataUrl };
+        await saveProfileInFirestore(nextProfile);
+        setData((prev) => ({ ...prev, profile: nextProfile }));
+        setLocalPhoto('');
+        saveLocalHeroPhoto('');
+      } catch {
+        // Keep browser copy if Firestore rules need updating
+      }
+    }
   };
 
   // Multi-page client routing
@@ -187,6 +204,10 @@ export default function App() {
             data={data}
             dataSource={dataSource}
             onDataChange={(next, source) => {
+              if (next.profile.photoUrl !== data.profile.photoUrl) {
+                setLocalPhoto('');
+                saveLocalHeroPhoto('');
+              }
               setData(next);
               setDataSource(source);
             }}
@@ -263,6 +284,16 @@ export default function App() {
                               <span className="font-medium text-[#6d28d9] dark:text-[#a78bfa]">
                                 {project.status}
                               </span>
+                              {(() => {
+                                const totalPhotos = Array.from(
+                                  new Set(
+                                    [project.thumbnailUrl, ...project.gallery].filter(Boolean)
+                                  )
+                                ).length;
+                                return totalPhotos > 1 ? (
+                                  <span className="tabular-nums"> · {totalPhotos} photos</span>
+                                ) : null;
+                              })()}
                             </p>
                             <h3 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
                               {project.title}

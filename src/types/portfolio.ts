@@ -107,6 +107,7 @@ export const VALIDATION_LIMITS = {
   overviewMax: 4000,
   developmentDetailsMax: 2500,
   urlMax: 1000,
+  imageDataUrlMax: 200000,
   liveUrlMax: 500,
   maxTechnologies: 12,
   maxFeatures: 12,

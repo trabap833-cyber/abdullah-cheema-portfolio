@@ -117,10 +117,10 @@ export function sanitizeProjectForSave(project: ProjectItem): ProjectItem {
       .filter(Boolean)
       .slice(0, VALIDATION_LIMITS.maxFeatures),
     developmentDetails: project.developmentDetails.trim().slice(0, VALIDATION_LIMITS.developmentDetailsMax),
-    thumbnailUrl: sanitizeSafeUrl(project.thumbnailUrl, VALIDATION_LIMITS.urlMax, true),
+    thumbnailUrl: sanitizeSafeUrl(project.thumbnailUrl, VALIDATION_LIMITS.imageDataUrlMax, true),
     visualKey: project.visualKey || 'custom',
     gallery: project.gallery
-      .map((url) => sanitizeSafeUrl(url, VALIDATION_LIMITS.urlMax, true))
+      .map((url) => sanitizeSafeUrl(url, VALIDATION_LIMITS.imageDataUrlMax, true))
       .filter(Boolean)
       .slice(0, VALIDATION_LIMITS.maxGallery),
     liveUrl: sanitizeSafeUrl(project.liveUrl, VALIDATION_LIMITS.liveUrlMax, false),
@@ -299,7 +299,7 @@ export async function saveProfileInFirestore(profile: ProfileSettings): Promise<
   try {
     await setDoc(doc(db, 'siteSettings', 'profile'), {
       ...profile,
-      photoUrl: sanitizeSafeUrl(profile.photoUrl, VALIDATION_LIMITS.urlMax, false),
+      photoUrl: sanitizeSafeUrl(profile.photoUrl, VALIDATION_LIMITS.imageDataUrlMax, true),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
