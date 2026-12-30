@@ -167,7 +167,7 @@ export function ProjectsPage({ projects, onNavigate }: ProjectsPageProps) {
                         <button
                           type="button"
                           onClick={() => onNavigate(`/projects/${project.slug}`)}
-                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#6d28d9] dark:bg-[#7c3aed] text-white hover:bg-[#5b21b6] dark:hover:bg-[#6d28d9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="btn-electric inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Project Details
                           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

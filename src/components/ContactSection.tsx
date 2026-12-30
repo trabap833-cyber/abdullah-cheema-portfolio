@@ -108,7 +108,7 @@ export function ContactSection({ contact, isPage = false }: ContactSectionProps)
                     href={buildWhatsAppHref(contact.whatsappUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#6d28d9] dark:bg-[#7c3aed] text-white text-sm font-semibold hover:bg-[#5b21b6] dark:hover:bg-[#6d28d9] transition-colors whitespace-nowrap"
+                    className="btn-electric mt-3 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-semibold whitespace-nowrap"
                   >
                     <MessageCircle className="w-4 h-4" aria-hidden="true" />
                     Message on WhatsApp
@@ -269,7 +269,7 @@ export function ContactSection({ contact, isPage = false }: ContactSectionProps)
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#6d28d9] dark:bg-[#7c3aed] text-white text-sm font-semibold hover:bg-[#5b21b6] dark:hover:bg-[#6d28d9] disabled:opacity-60 transition-colors cursor-pointer"
+                      className="btn-electric inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
                     >
                       <Send className="w-4 h-4" aria-hidden="true" />
                       {submitting

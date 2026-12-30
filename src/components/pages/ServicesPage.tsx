@@ -32,8 +32,13 @@ export function ServicesPage({ services, onNavigate }: ServicesPageProps) {
           {services.map((service, idx) => (
             <Reveal key={service.id} delayMs={Math.min(idx * 40, 220)}>
               <div className="group h-full glass-panel rounded-2xl p-6 transition-all duration-200 hover:-translate-y-1 hover:border-[#7c3aed]/45 dark:hover:border-[#a78bfa]/45 flex flex-col">
-                <div className="w-11 h-11 rounded-xl bg-[#7c3aed]/10 dark:bg-[#7c3aed]/20 text-[#6d28d9] dark:text-[#c4b5fd] flex items-center justify-center transition-colors group-hover:bg-[#6d28d9] group-hover:text-white">
-                  <ServiceIcon iconKey={service.iconKey} className="w-5 h-5" />
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-[#7c3aed]/10 dark:bg-[#7c3aed]/20 text-[#6d28d9] dark:text-[#c4b5fd] flex items-center justify-center transition-colors group-hover:bg-[#6d28d9] group-hover:text-white">
+                    <ServiceIcon iconKey={service.iconKey} className="w-5 h-5" />
+                  </div>
+                  <span className="font-mono text-xs text-slate-400 dark:text-slate-500 tabular-nums">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
                 </div>
                 <h2 className="mt-5 font-display text-lg font-semibold text-slate-950 dark:text-white">
                   {service.title}
@@ -108,7 +113,7 @@ export function ServicesPage({ services, onNavigate }: ServicesPageProps) {
             <button
               type="button"
               onClick={() => onNavigate('/contact')}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#6d28d9] dark:bg-[#7c3aed] text-white text-sm font-semibold hover:bg-[#5b21b6] dark:hover:bg-[#6d28d9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-electric inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Contact Me
               <ArrowRight className="w-4 h-4" aria-hidden="true" />

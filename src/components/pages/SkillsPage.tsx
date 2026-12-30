@@ -56,7 +56,7 @@ export function SkillsPage({ profile, onNavigate }: SkillsPageProps) {
             <button
               type="button"
               onClick={() => onNavigate('/projects')}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#6d28d9] dark:bg-[#7c3aed] text-white text-sm font-semibold hover:bg-[#5b21b6] dark:hover:bg-[#6d28d9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-electric inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               View Projects
               <ArrowRight className="w-4 h-4" aria-hidden="true" />

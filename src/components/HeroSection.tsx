@@ -1,11 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowRight,
-  CalendarCheck,
   Camera,
-  Moon,
-  Sun,
   Trash2,
 } from 'lucide-react';
 import { ProfileSettings } from '../types/portfolio';
@@ -14,9 +11,8 @@ import { compressImageFileToDataUrl } from '../lib/utils';
 interface HeroSectionProps {
   profile: ProfileSettings;
   localPhoto: string;
+  canEditPhoto: boolean;
   onLocalPhotoChange: (dataUrl: string) => void;
-  isDark: boolean;
-  onToggleTheme: () => void;
   onScrollTo: (sectionId: string) => void;
 }
 
@@ -25,16 +21,20 @@ const HERO_BACKDROP = '/src/assets/images/hero_obsidian_studio_1798350069015.jpg
 export function HeroSection({
   profile,
   localPhoto,
+  canEditPhoto,
   onLocalPhotoChange,
-  isDark,
-  onToggleTheme,
   onScrollTo,
 }: HeroSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState('');
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const displayedPhoto = localPhoto || profile.photoUrl;
+
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [displayedPhoto]);
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -53,7 +53,7 @@ export function HeroSection({
   return (
     <section
       id="top"
-      className="relative min-h-[92vh] flex flex-col justify-center overflow-hidden pt-24 pb-16 sm:pt-28 sm:pb-20"
+      className="relative overflow-hidden pt-20 pb-10 sm:pt-24 sm:pb-14 lg:min-h-[82vh] lg:flex lg:flex-col lg:justify-center"
     >
       {/* Subtle architectural dark backdrop */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
@@ -72,37 +72,7 @@ export function HeroSection({
         <div className="animate-drift-reverse absolute -bottom-24 -right-24 w-[32rem] h-[32rem] rounded-full bg-[#1d4ed8]/10 dark:bg-[#1e3a8a]/30 blur-[120px]" />
       </div>
 
-      <div className="max-w-6xl mx-auto w-full px-5 sm:px-8">
-        {/* Clean hero top utility row: availability indicator & dark/light toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-10 sm:mb-12 animate-fade-in-up">
-          <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300">
-            <CalendarCheck
-              className="w-4 h-4 text-[#6d28d9] dark:text-[#a78bfa] shrink-0"
-              aria-hidden="true"
-            />
-            <span>{profile.availabilityText}</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.06] border border-slate-200/90 dark:border-white/12 hover:border-[#7c3aed]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {isDark ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-[#c4b5fd]" aria-hidden="true" />
-                Light Mode
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-[#6d28d9]" aria-hidden="true" />
-                Dark Mode
-              </>
-            )}
-          </button>
-        </div>
-
+      <div className="max-w-6xl mx-auto w-full px-5 sm:px-8 pt-4 sm:pt-6">
         {/* Balanced split-screen hero grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
           {/* Left: Typographic hierarchy & primary actions */}
@@ -148,15 +118,27 @@ export function HeroSection({
 
           {/* Right: Dedicated Profile Photo Area with working upload */}
           <div className="lg:col-span-5 flex flex-col animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-            <div className="glass-panel rounded-2xl p-4 sm:p-5 flex-1 flex flex-col justify-between min-h-[360px] lg:min-h-[420px]">
-              <div className="relative flex-1 rounded-xl overflow-hidden bg-gradient-to-br from-[#0b1022] via-[#101631] to-[#1e123e] min-h-[270px] flex items-center justify-center">
-                {displayedPhoto ? (
-                  <img
-                    src={displayedPhoto}
-                    alt={`${profile.name} portrait`}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
+            <div className="glass-panel rounded-2xl p-4 sm:p-5 flex-1 flex flex-col justify-between">
+              <div className="relative flex-1 rounded-xl overflow-hidden bg-gradient-to-br from-[#0b1022] via-[#101631] to-[#1e123e] aspect-[4/3] sm:aspect-[4/4] lg:aspect-auto lg:min-h-[340px] flex items-center justify-center">
+                {displayedPhoto && !photoFailed ? (
+                  <div className="relative w-full h-full">
+                    <img
+                      src={displayedPhoto}
+                      alt={`${profile.name} portrait`}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                      onError={() => setPhotoFailed(true)}
+                    />
+                    <div
+                      className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent pt-14 pb-4 px-5"
+                      aria-hidden="true"
+                    >
+                      <p className="font-display text-lg font-semibold text-white leading-tight">
+                        {profile.name}
+                      </p>
+                      <p className="text-xs text-slate-200/90 mt-0.5">{profile.title}</p>
+                    </div>
+                  </div>
                 ) : (
                   <div className="relative w-full h-full flex flex-col items-center justify-center p-8 text-center select-none">
                     <div
@@ -175,59 +157,65 @@ export function HeroSection({
                     <p className="relative mt-5 font-display text-lg font-medium text-white/95">
                       {profile.name}
                     </p>
-                    <p className="relative mt-1 text-xs text-slate-300/80 max-w-[210px]">
-                      Upload a portrait photo to personalize this frame
+                    <p className="relative mt-1 text-xs text-slate-300/80 max-w-[220px]">
+                      {canEditPhoto
+                        ? 'Upload your portrait from gallery (visible only to you)'
+                        : profile.title}
                     </p>
                   </div>
                 )}
               </div>
 
-              <div className="mt-4 flex items-center justify-between gap-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleFileChange}
-                  aria-label="Upload profile photo"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.14] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                  {displayedPhoto ? 'Change Photo' : 'Upload My Picture'}
-                </button>
+              {canEditPhoto && (
+                <>
+                  <div className="mt-4 flex items-center justify-between gap-3">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleFileChange}
+                      aria-label="Upload profile photo"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/[0.08] hover:bg-slate-200 dark:hover:bg-white/[0.14] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                      {displayedPhoto ? 'Change Photo' : 'Upload My Picture'}
+                    </button>
 
-                {localPhoto ? (
-                  <button
-                    type="button"
-                    onClick={() => onLocalPhotoChange('')}
-                    aria-label="Remove uploaded photo"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Reset
-                  </button>
-                ) : (
-                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    Saved in this browser
-                  </span>
-                )}
-              </div>
+                    {localPhoto ? (
+                      <button
+                        type="button"
+                        onClick={() => onLocalPhotoChange('')}
+                        aria-label="Remove uploaded photo"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Reset
+                      </button>
+                    ) : (
+                      <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Owner only
+                      </span>
+                    )}
+                  </div>
 
-              {uploadError && (
-                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400" role="alert">
-                  {uploadError}
-                </p>
+                  {uploadError && (
+                    <p className="mt-2 text-xs text-rose-600 dark:text-rose-400" role="alert">
+                      {uploadError}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
         </div>
 
         {/* Full-width quiet specialization ribbon below the split */}
-        <div className="mt-14 pt-6 border-t border-slate-200/80 dark:border-white/10">
+        <div className="mt-9 pt-5 border-t border-slate-200/80 dark:border-white/10">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             {profile.specializations.slice(0, 6).map((spec, idx) => (
               <span key={spec} className="inline-flex items-center gap-4">

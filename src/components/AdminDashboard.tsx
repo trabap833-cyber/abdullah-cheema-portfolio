@@ -12,8 +12,10 @@ import {
   Inbox,
   KeyRound,
   LogOut,
+  Mail,
   Pencil,
   Plus,
+  RefreshCw,
   Save,
   ShieldCheck,
   Trash2,
@@ -57,7 +59,7 @@ import {
   upsertServiceInFirestore,
   writeLocalPreviewData,
 } from '../lib/portfolioService';
-import { compressImageFileToDataUrl, slugify } from '../lib/utils';
+import { buildMailtoHref, compressImageFileToDataUrl, slugify } from '../lib/utils';
 import { INITIAL_PORTFOLIO_DATA } from '../data/initialPortfolio';
 import { ProjectVisual } from './ProjectVisual';
 
@@ -181,19 +183,31 @@ export function AdminDashboard({
   const isCloudAdmin = isFirebaseConfigured && isAuthorizedAdminUser(authUser);
   const hasWorkspaceAccess = isCloudAdmin || (!isFirebaseConfigured && localPreviewActive);
 
-  useEffect(() => {
-    if (tab !== 'inbox' || !isCloudAdmin) return;
+  const unreadCount = messages.filter((m) => !m.read).length;
+
+  const fetchInboxMessages = async (showError = false) => {
+    if (!isCloudAdmin) return;
     setMessagesLoading(true);
-    loadContactMessagesFromFirestore()
-      .then((list) => setMessages(list))
-      .catch((err) =>
+    try {
+      const list = await loadContactMessagesFromFirestore();
+      setMessages(list);
+    } catch (err) {
+      if (showError || tab === 'inbox') {
         setNotice({
           type: 'err',
           text: err instanceof Error ? err.message : 'Could not load inbox messages.',
-        })
-      )
-      .finally(() => setMessagesLoading(false));
-  }, [tab, isCloudAdmin]);
+        });
+      }
+    } finally {
+      setMessagesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isCloudAdmin) return;
+    fetchInboxMessages(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCloudAdmin, tab]);
 
   const showNotice = (type: 'ok' | 'err', text: string) => {
     setNotice({ type, text });
@@ -899,6 +913,26 @@ export function AdminDashboard({
           </div>
         )}
 
+        {/* Unread orders/messages quick notice */}
+        {isCloudAdmin && unreadCount > 0 && tab !== 'inbox' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-[#7c3aed]/10 dark:bg-[#7c3aed]/15 border border-[#7c3aed]/30 text-sm text-slate-900 dark:text-slate-100">
+            <div className="flex items-center gap-2.5">
+              <Inbox className="w-4 h-4 text-[#6d28d9] dark:text-[#b694ff] shrink-0" aria-hidden="true" />
+              <span>
+                You have <strong>{unreadCount}</strong> new unread{' '}
+                {unreadCount === 1 ? 'message / order' : 'messages / orders'} in your inbox.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTab('inbox')}
+              className="btn-electric px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+            >
+              Open Inbox / Orders
+            </button>
+          </div>
+        )}
+
         {/* Navigation tabs */}
         <div
           role="tablist"
@@ -911,7 +945,14 @@ export function AdminDashboard({
               { id: 'services', label: `Services (${data.services.length})` },
               { id: 'profile', label: 'Profile & Skills' },
               { id: 'contact', label: 'Contact Info' },
-              { id: 'inbox', label: 'Inbox' },
+              {
+                id: 'inbox',
+                label: isCloudAdmin
+                  ? unreadCount > 0
+                    ? `Inbox / Orders (${messages.length} · ${unreadCount} new)`
+                    : `Inbox / Orders (${messages.length})`
+                  : 'Inbox / Orders',
+              },
             ] as { id: AdminTab; label: string }[]
           ).map((item) => (
             <button
@@ -1843,61 +1884,103 @@ export function AdminDashboard({
           </form>
         )}
 
-        {/* -------------------- INBOX TAB -------------------- */}
+        {/* -------------------- INBOX / ORDERS TAB -------------------- */}
         {tab === 'inbox' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Inbox className="w-5 h-5 text-[#6d28d9] dark:text-[#a78bfa]" />
-              <h2 className="font-display text-xl font-semibold text-slate-950 dark:text-white">
-                Contact Form Messages
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Inbox className="w-5 h-5 text-[#6d28d9] dark:text-[#a78bfa]" />
+                <h2 className="font-display text-xl font-semibold text-slate-950 dark:text-white">
+                  Messages &amp; Project Orders
+                </h2>
+              </div>
+
+              {isCloudAdmin && (
+                <button
+                  type="button"
+                  disabled={messagesLoading}
+                  onClick={() => fetchInboxMessages(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-white/[0.06] text-slate-800 dark:text-slate-200 border border-slate-300/80 dark:border-white/12 hover:border-[#7c3aed]/60 disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${messagesLoading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  Refresh
+                </button>
+              )}
             </div>
 
             {!isCloudAdmin ? (
               <div className="glass-panel rounded-2xl p-6 text-sm text-slate-600 dark:text-slate-400">
-                Visitor messages are stored securely in Firebase Firestore once configured.
-                No messages are stored in local preview mode.
+                Visitor messages and project orders are stored securely in Firebase Firestore
+                once signed in with your verified admin account.
               </div>
             ) : messagesLoading ? (
               <p className="text-sm text-slate-500">Loading messages...</p>
             ) : messages.length === 0 ? (
               <div className="glass-panel rounded-2xl p-6 text-sm text-slate-600 dark:text-slate-400">
-                No contact inquiries have been submitted yet.
+                No project orders or contact messages have been submitted yet. Any message
+                sent from your Contact page will appear right here automatically.
               </div>
             ) : (
               <div className="space-y-4">
                 {messages.map((msg) => (
                   <div
                     key={msg.id}
-                    className="glass-panel rounded-2xl p-5 space-y-3"
+                    className={`glass-panel rounded-2xl p-5 space-y-3 ${
+                      !msg.read
+                        ? 'border-[#7c3aed]/50 dark:border-[#a78bfa]/45'
+                        : ''
+                    }`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="font-semibold text-slate-950 dark:text-white">
-                          {msg.name}{' '}
+                        <p className="font-semibold text-slate-950 dark:text-white flex items-center gap-2">
+                          <span>{msg.name}</span>
                           {!msg.read && (
-                            <span className="ml-2 text-xs font-medium text-[#6d28d9] dark:text-[#a78bfa]">
-                              Unread
+                            <span className="text-xs font-semibold text-[#6d28d9] dark:text-[#b694ff]">
+                              New
                             </span>
                           )}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           {msg.email}
                           {msg.createdAt
                             ? ` · ${new Date(msg.createdAt).toLocaleString()}`
                             : ''}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={buildMailtoHref(
+                            msg.email,
+                            'Re: Your Project Inquiry — Abdullah Cheema',
+                            `Hi ${msg.name},\n\nThanks for reaching out about your project!`
+                          )}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7c3aed]/12 dark:bg-[#7c3aed]/25 text-[#6d28d9] dark:text-[#d8b4fe] hover:bg-[#7c3aed]/20 transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                          Reply
+                        </a>
                         <button
                           type="button"
                           onClick={async () => {
-                            await markMessageReadInFirestore(msg.id, !msg.read);
-                            setMessages((prev) =>
-                              prev.map((m) =>
-                                m.id === msg.id ? { ...m, read: !m.read } : m
-                              )
-                            );
+                            try {
+                              await markMessageReadInFirestore(msg.id, !msg.read);
+                              setMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id ? { ...m, read: !m.read } : m
+                                )
+                              );
+                            } catch (err) {
+                              showNotice(
+                                'err',
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Could not update message status.'
+                              );
+                            }
                           }}
                           className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/[0.08] text-slate-800 dark:text-slate-200 cursor-pointer"
                         >
@@ -1906,16 +1989,26 @@ export function AdminDashboard({
                         <button
                           type="button"
                           onClick={async () => {
-                            await deleteMessageInFirestore(msg.id);
-                            setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+                            try {
+                              await deleteMessageInFirestore(msg.id);
+                              setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+                              showNotice('ok', 'Message deleted.');
+                            } catch (err) {
+                              showNotice(
+                                'err',
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Could not delete message.'
+                              );
+                            }
                           }}
-                          className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                         >
                           Delete
                         </button>
                       </div>
                     </div>
-                    <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
+                    <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
                       {msg.message}
                     </p>
                   </div>
